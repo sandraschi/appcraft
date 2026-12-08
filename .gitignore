@@ -7,3 +7,9 @@
 # Kibitzer side-channel (gitignored, polled by Antigravity, refreshed 2x/day)
 KIBITZ.md
 /dist
+
+# Fleet backup artifacts (BUG-097; see mcp-central-docs/standards/GIT_AND_GITHUB.md)
+*.bak.*
+*.bak-*
+*.bak_*
+*.bak-sync
