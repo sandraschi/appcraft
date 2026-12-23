@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>AppCraft v0.1.0 — Technical Brochure &amp; Operator Handbook</title>
+  <title>AppCraft v0.1.0 - Technical Brochure &amp; Operator Handbook</title>
   <meta name="author" content="Sandra Schipal" />
   <style>
     @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
@@ -210,19 +210,19 @@
 <li><code>crates/appcraft-app</code>: Native immediate-mode Studio IDE (<code>appcraft</code>).</li>
 <li><strong>Standard Control Port</strong>: <code>14115</code>.</li>
 </ul>
-<h2 class="section-title">Status — does today / next week / non-goals</h2>
+<h2 class="section-title">Status - does today / next week / non-goals</h2>
 <p><strong>Does today:</strong> 4-crate workspace (templates as a crate), dispatch wired</p>
 <p>to DatabaseCraft blueprints; surgery blueprint → 6 tables + 12 ledger</p>
 <p>tasks, proven by test (3 fns); stigmergy ledger; 3 surfaces. Templates are</p>
 <p>manifests without bodies; CompileArtifact is a receipt stub (see hub</p>
-<p>assessment — honest, not finished).</p>
+<p>assessment - honest, not finished).</p>
 <p><strong>Next week:</strong> template bodies v1 (<code>desktop_egui</code> CRUD skeleton + golden</p>
 <p>tree test); honest compile (real <code>cargo build</code> or rename); generate</p>
 <p><code>bohr-ordination</code> + smoke + recipe.</p>
 <p><strong>Non-goals:</strong> factory generates files, doesn&#39;t host a platform; no second</p>
 <p>template before the first compiles.</p>
-<h2 class="section-title">Lineage — the Storytold craft-app pattern</h2>
-<p>Storytold ArtCraft (storytold/artcraft — &quot;the IDE for artists&quot;) was the starting point. The 16 craft apps in the Storytold stable each ship one binary that is both the human CLI and the agent MCP server (stdio), headless-first, with <code>run.json</code> + report artifacts. That modus operandi and harness is what this repo implements; the code here is independent, the pattern is shared.</p>
+<h2 class="section-title">Lineage - the Storytold craft-app pattern</h2>
+<p>Storytold ArtCraft (storytold/artcraft - &quot;the IDE for artists&quot;) was the starting point. The 16 craft apps in the Storytold stable each ship one binary that is both the human CLI and the agent MCP server (stdio), headless-first, with <code>run.json</code> + report artifacts. That modus operandi and harness is what this repo implements; the code here is independent, the pattern is shared.</p>
 
   <div class="page-break"></div><h2 class="section-title">Product Requirements &amp; Architecture Specification</h2><p><strong>Repo:</strong> <code>appcraft</code> (Pure-Rust ArtCraft 3-tier workspace)</p>
 <p><strong>Version:</strong> 0.1.0 (workspace.package)</p>

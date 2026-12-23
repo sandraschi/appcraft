@@ -241,7 +241,7 @@ fn run_mcp_stdio(rt: &Runtime, store: &DatabaseStore) {
                         { "name": "app_stigmergy_summary", "description": "Get summary of pending/claimed/completed stigmergic tasks", "inputSchema": { "type": "object", "properties": {} } },
                         {
                             "name": "app_compile",
-                            "description": "Real cargo build of a previously emitted app (out_dir must contain Cargo.toml) — never emulated",
+                            "description": "Real cargo build of a previously emitted app (out_dir must contain Cargo.toml) - never emulated",
                             "inputSchema": {
                                 "type": "object",
                                 "properties": {

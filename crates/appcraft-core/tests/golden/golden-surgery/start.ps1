@@ -1,4 +1,4 @@
-# Golden Surgery — double-click via start.bat, or run this directly.
+# Golden Surgery - double-click via start.bat, or run this directly.
 $ErrorActionPreference = "Stop"
 Set-Location -LiteralPath $PSScriptRoot
 $exe = ".\target\debug\golden-surgery.exe"
