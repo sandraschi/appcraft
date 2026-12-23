@@ -116,9 +116,9 @@ impl AppCraftGui {
         let secs = res.get("elapsed_secs").and_then(|v| v.as_u64()).unwrap_or(0);
         self.compilation_result = Some(res);
         self.status_message = if ok {
-            format!("Built '{name}' in {secs}s — run it from the emitted dir.")
+            format!("Built '{name}' in {secs}s - run it from the emitted dir.")
         } else {
-            format!("Build failed for '{name}' — see compilation result, no fake COMPILED.")
+            format!("Build failed for '{name}' - see compilation result, no fake COMPILED.")
         };
     }
 }

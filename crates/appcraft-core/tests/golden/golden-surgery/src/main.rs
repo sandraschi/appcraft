@@ -135,7 +135,7 @@ impl eframe::App for ViewerApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         egui::Panel::top("title").show(ui, |ui| {
             ui.heading(APP_TITLE);
-            ui.label(format!("{} — {} rows shown", self.db_path, self.rows.len()));
+            ui.label(format!("{} - {} rows shown", self.db_path, self.rows.len()));
         });
         egui::Panel::left("tables").show(ui, |ui| {
             ui.heading("Tables");

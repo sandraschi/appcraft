@@ -226,7 +226,7 @@ pub async fn dispatch(cmd: Command, store: &DatabaseStore) -> Value {
         } => {
             let dir = match out_dir {
                 Some(d) => d,
-                None => return json!({ "success": false, "error": "refusing emulated build: init with --out-dir first (or pass out_dir) — no fake COMPILED receipts" }),
+                None => return json!({ "success": false, "error": "refusing emulated build: init with --out-dir first (or pass out_dir) - no fake COMPILED receipts" }),
             };
             let manifest = std::path::PathBuf::from(&dir).join("Cargo.toml");
             let manifest_str = match manifest.to_str() {
