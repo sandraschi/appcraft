@@ -10,6 +10,7 @@
 
 pub mod error;
 pub mod i18n;
+mod quiet;
 pub mod stigmergy;
 
 use crate::stigmergy::StigmergyEngine;
@@ -19,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 pub const CONTROL_PORT: u16 = 14115;
-pub const APP_VERSION: &str = "0.1.0";
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "command", content = "params")]
@@ -112,7 +113,9 @@ pub async fn dispatch(cmd: Command, store: &DatabaseStore) -> Value {
                     let db_path = std::path::PathBuf::from(&dir).join(&db_file);
                     let db_str = match db_path.to_str() {
                         Some(s) => s.to_string(),
-                        None => return json!({ "success": false, "error": "out_dir is not valid UTF-8" }),
+                        None => {
+                            return json!({ "success": false, "error": "out_dir is not valid UTF-8" })
+                        }
                     };
                     let file_store = match DatabaseStore::open(&db_str) {
                         Ok(s) => s,
@@ -191,34 +194,30 @@ pub async fn dispatch(cmd: Command, store: &DatabaseStore) -> Value {
             task_type,
             target_entity,
             payload,
-        } => {
-            match StigmergyEngine::emit_task(store, &task_type, &target_entity, &payload) {
-                Ok(id) => json!({ "success": true, "task_id": id }),
-                Err(e) => json!({ "success": false, "error": e.to_string() }),
-            }
-        }
+        } => match StigmergyEngine::emit_task(store, &task_type, &target_entity, &payload) {
+            Ok(id) => json!({ "success": true, "task_id": id }),
+            Err(e) => json!({ "success": false, "error": e.to_string() }),
+        },
         Command::StigmergyClaim {
             task_type,
             agent_id,
-        } => {
-            match StigmergyEngine::claim_task(store, &task_type, &agent_id) {
-                Ok(Some(task)) => json!({ "success": true, "task": task }),
-                Ok(None) => json!({ "success": true, "task": null, "message": "no pending tasks matching criteria" }),
-                Err(e) => json!({ "success": false, "error": e.to_string() }),
+        } => match StigmergyEngine::claim_task(store, &task_type, &agent_id) {
+            Ok(Some(task)) => json!({ "success": true, "task": task }),
+            Ok(None) => {
+                json!({ "success": true, "task": null, "message": "no pending tasks matching criteria" })
             }
-        }
+            Err(e) => json!({ "success": false, "error": e.to_string() }),
+        },
         Command::StigmergyComplete { task_id, success } => {
             match StigmergyEngine::complete_task(store, task_id, success) {
                 Ok(()) => json!({ "success": true, "task_id": task_id, "completed": true }),
                 Err(e) => json!({ "success": false, "error": e.to_string() }),
             }
         }
-        Command::StigmergySummary => {
-            match StigmergyEngine::ledger_summary(store) {
-                Ok(summary) => json!({ "success": true, "ledger": summary }),
-                Err(e) => json!({ "success": false, "error": e.to_string() }),
-            }
-        }
+        Command::StigmergySummary => match StigmergyEngine::ledger_summary(store) {
+            Ok(summary) => json!({ "success": true, "ledger": summary }),
+            Err(e) => json!({ "success": false, "error": e.to_string() }),
+        },
         Command::CompileArtifact {
             app_name,
             target_platform: _,
@@ -226,7 +225,9 @@ pub async fn dispatch(cmd: Command, store: &DatabaseStore) -> Value {
         } => {
             let dir = match out_dir {
                 Some(d) => d,
-                None => return json!({ "success": false, "error": "refusing emulated build: init with --out-dir first (or pass out_dir) - no fake COMPILED receipts" }),
+                None => {
+                    return json!({ "success": false, "error": "refusing emulated build: init with --out-dir first (or pass out_dir) - no fake COMPILED receipts" })
+                }
             };
             let manifest = std::path::PathBuf::from(&dir).join("Cargo.toml");
             let manifest_str = match manifest.to_str() {
@@ -234,14 +235,18 @@ pub async fn dispatch(cmd: Command, store: &DatabaseStore) -> Value {
                 None => return json!({ "success": false, "error": "out_dir is not valid UTF-8" }),
             };
             let started = std::time::Instant::now();
-            let build = tokio::process::Command::new("cargo")
+            let build = crate::quiet::async_command("cargo")
                 .arg("build")
                 .arg("--manifest-path")
                 .arg(&manifest_str)
                 .output();
             match tokio::time::timeout(std::time::Duration::from_secs(1200), build).await {
-                Err(_) => json!({ "success": false, "app_name": app_name, "timeout_secs": 1200, "status": "BUILD_TIMEOUT" }),
-                Ok(Err(e)) => json!({ "success": false, "app_name": app_name, "error": e.to_string(), "status": "BUILD_SPAWN_FAILED" }),
+                Err(_) => {
+                    json!({ "success": false, "app_name": app_name, "timeout_secs": 1200, "status": "BUILD_TIMEOUT" })
+                }
+                Ok(Err(e)) => {
+                    json!({ "success": false, "app_name": app_name, "error": e.to_string(), "status": "BUILD_SPAWN_FAILED" })
+                }
                 Ok(Ok(out)) => {
                     let ok = out.status.success();
                     let tail = |b: &[u8]| -> String {

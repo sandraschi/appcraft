@@ -7,7 +7,7 @@
 #![deny(clippy::unimplemented)]
 #![deny(clippy::todo)]
 
-use appcraft_core::{dispatch, Command, APP_VERSION, CONTROL_PORT};
+use appcraft_core::{dispatch, Command, APP_VERSION};
 use clap::{Parser, Subcommand};
 use databasecraft_store::DatabaseStore;
 use serde_json::{json, Value};
@@ -103,13 +103,25 @@ fn main() {
         }
         Some(Commands::Templates) => {
             let res = rt.block_on(dispatch(Command::ListTemplates, &store));
-            println!("{}", serde_json::to_string_pretty(&res["templates"]).unwrap_or_default());
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&res["templates"]).unwrap_or_default()
+            );
         }
         Some(Commands::Blueprints) => {
             let res = rt.block_on(dispatch(Command::ListBlueprints, &store));
-            println!("{}", serde_json::to_string_pretty(&res["blueprints"]).unwrap_or_default());
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&res["blueprints"]).unwrap_or_default()
+            );
         }
-        Some(Commands::Init { name, template, blueprint, seed, out_dir }) => {
+        Some(Commands::Init {
+            name,
+            template,
+            blueprint,
+            seed,
+            out_dir,
+        }) => {
             let res = rt.block_on(dispatch(
                 Command::InitApp {
                     name,
@@ -122,7 +134,11 @@ fn main() {
             ));
             println!("{}", serde_json::to_string_pretty(&res).unwrap_or_default());
         }
-        Some(Commands::Stigmergy { summary, claim_type, agent_id }) => {
+        Some(Commands::Stigmergy {
+            summary: _,
+            claim_type,
+            agent_id,
+        }) => {
             if let (Some(t_type), Some(a_id)) = (claim_type, agent_id) {
                 let res = rt.block_on(dispatch(
                     Command::StigmergyClaim {
@@ -132,15 +148,19 @@ fn main() {
                     &store,
                 ));
                 println!("{}", serde_json::to_string_pretty(&res).unwrap_or_default());
-            } else if summary {
-                let res = rt.block_on(dispatch(Command::StigmergySummary, &store));
-                println!("{}", serde_json::to_string_pretty(&res["ledger"]).unwrap_or_default());
             } else {
                 let res = rt.block_on(dispatch(Command::StigmergySummary, &store));
-                println!("{}", serde_json::to_string_pretty(&res["ledger"]).unwrap_or_default());
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&res["ledger"]).unwrap_or_default()
+                );
             }
         }
-        Some(Commands::Compile { name, target, out_dir }) => {
+        Some(Commands::Compile {
+            name,
+            target,
+            out_dir,
+        }) => {
             let res = rt.block_on(dispatch(
                 Command::CompileArtifact {
                     app_name: name,
@@ -152,7 +172,7 @@ fn main() {
             println!("{}", serde_json::to_string_pretty(&res).unwrap_or_default());
         }
         None => {
-            println!("AppCraft CLI v{APP_VERSION} on Port {CONTROL_PORT}");
+            println!("AppCraft CLI v{APP_VERSION}");
             println!("Use --help to view available commands or --mcp to start JSON-RPC server.");
         }
     }
@@ -183,7 +203,7 @@ fn negotiate_protocol(params: Option<&serde_json::Value>) -> &'static str {
 }
 
 fn run_mcp_stdio(rt: &Runtime, store: &DatabaseStore) {
-    eprintln!("[appcraft-mcp] Starting MCP stdio loop on port {CONTROL_PORT}");
+    eprintln!("[appcraft-mcp] Starting MCP stdio loop");
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
 
@@ -266,20 +286,46 @@ fn run_mcp_stdio(rt: &Runtime, store: &DatabaseStore) {
                     "app_list_blueprints" => rt.block_on(dispatch(Command::ListBlueprints, store)),
                     "app_init" => {
                         let name = args["name"].as_str().unwrap_or("App").to_string();
-                        let template = args["template"].as_str().unwrap_or("desktop_egui").to_string();
+                        let template = args["template"]
+                            .as_str()
+                            .unwrap_or("desktop_egui")
+                            .to_string();
                         let blueprint = args["blueprint"].as_str().map(|s| s.to_string());
                         let seed = args["seed"].as_bool();
                         let out_dir = args["out_dir"].as_str().map(|s| s.to_string());
-                        rt.block_on(dispatch(Command::InitApp { name, template_id: template, blueprint_id: blueprint, seed_data: seed, out_dir }, store))
+                        rt.block_on(dispatch(
+                            Command::InitApp {
+                                name,
+                                template_id: template,
+                                blueprint_id: blueprint,
+                                seed_data: seed,
+                                out_dir,
+                            },
+                            store,
+                        ))
                     }
                     "app_compile" => {
                         let name = args["name"].as_str().unwrap_or("App").to_string();
-                        let target = args["target"].as_str().unwrap_or("windows-x86_64").to_string();
+                        let target = args["target"]
+                            .as_str()
+                            .unwrap_or("windows-x86_64")
+                            .to_string();
                         let out_dir = args["out_dir"].as_str().map(|s| s.to_string());
-                        rt.block_on(dispatch(Command::CompileArtifact { app_name: name, target_platform: target, out_dir }, store))
+                        rt.block_on(dispatch(
+                            Command::CompileArtifact {
+                                app_name: name,
+                                target_platform: target,
+                                out_dir,
+                            },
+                            store,
+                        ))
                     }
-                    "app_stigmergy_summary" => rt.block_on(dispatch(Command::StigmergySummary, store)),
-                    unknown => json!({ "success": false, "error": format!("Unknown tool '{unknown}'") })
+                    "app_stigmergy_summary" => {
+                        rt.block_on(dispatch(Command::StigmergySummary, store))
+                    }
+                    unknown => {
+                        json!({ "success": false, "error": format!("Unknown tool '{unknown}'") })
+                    }
                 };
 
                 json!({
@@ -288,10 +334,12 @@ fn run_mcp_stdio(rt: &Runtime, store: &DatabaseStore) {
                     "result": { "content": [{ "type": "text", "text": tool_res.to_string() }] }
                 })
             }
-            _ => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": "Method not found" } })
+            _ => {
+                json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": "Method not found" } })
+            }
         };
 
-        let _ = writeln!(stdout, "{}", resp.to_string());
+        let _ = writeln!(stdout, "{resp}");
         let _ = stdout.flush();
     }
 }

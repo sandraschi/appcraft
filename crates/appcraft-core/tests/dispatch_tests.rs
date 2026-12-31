@@ -13,7 +13,8 @@ async fn test_appcraft_status_and_control_port() -> Result<(), Box<dyn std::erro
 }
 
 #[tokio::test]
-async fn test_appcraft_init_with_domain_blueprint_and_stigmergy() -> Result<(), Box<dyn std::error::Error>> {
+async fn test_appcraft_init_with_domain_blueprint_and_stigmergy(
+) -> Result<(), Box<dyn std::error::Error>> {
     let store = DatabaseStore::open_in_memory()?;
 
     // 1. Initialize an app with medical surgery blueprint
@@ -31,7 +32,10 @@ async fn test_appcraft_init_with_domain_blueprint_and_stigmergy() -> Result<(), 
 
     assert_eq!(init_res["success"], true);
     assert_eq!(init_res["blueprint"], "Medical & Dental Surgery Clinic");
-    assert_eq!(init_res["tables_scaffolded"].as_array().map(|a| a.len()), Some(6));
+    assert_eq!(
+        init_res["tables_scaffolded"].as_array().map(|a| a.len()),
+        Some(6)
+    );
     let emitted = init_res["stigmergic_tasks_emitted"].as_u64().unwrap_or(0);
     assert!(emitted >= 12); // 2 tasks (API + UI) per 6 tables
 
@@ -97,9 +101,28 @@ async fn test_appcraft_init_emits_desktop_egui_tree() -> Result<(), Box<dyn std:
     assert_eq!(files.len(), 7);
 
     // Byte-identical against the checked-in golden tree.
-    for rel in ["Cargo.toml", "src/main.rs", "portal/main.rs", "README.md", ".gitignore", "start.ps1", "start.bat"] {
+    for rel in [
+        "Cargo.toml",
+        "src/main.rs",
+        "portal/main.rs",
+        "README.md",
+        ".gitignore",
+        "start.ps1",
+        "start.bat",
+    ] {
         let got = std::fs::read_to_string(dir.join(rel))?;
         let want = std::fs::read_to_string(format!("tests/golden/golden-surgery/{rel}"))?;
+        // Batch files need CRLF; Git keeps the golden copy with LF.
+        let got = if rel == "start.bat" {
+            assert!(
+                !got.replace("\r\n", "").contains('\n'),
+                "start.bat needs CRLF"
+            );
+            got.replace("\r\n", "\n")
+        } else {
+            got
+        };
+        let want = want.replace("\r\n", "\n");
         assert_eq!(got, want, "mismatch in {rel}");
     }
     // The app database is emitted too (schema only, no seed here).

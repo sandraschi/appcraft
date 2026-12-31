@@ -1,3 +1,4 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! AppCraft Native Studio GUI.
 //!
 //! Visual application factory studio with template picker, domain blueprints,
@@ -8,7 +9,7 @@
 #![deny(clippy::unimplemented)]
 #![deny(clippy::todo)]
 
-use appcraft_core::{dispatch, Command, APP_VERSION, CONTROL_PORT};
+use appcraft_core::{dispatch, Command, APP_VERSION};
 use databasecraft_store::DatabaseStore;
 use eframe::egui::{self, Color32, Vec2};
 use serde_json::Value;
@@ -38,10 +39,6 @@ pub struct AppCraftGui {
     pub status_message: String,
     pub locale: appcraft_core::i18n::AppLocale,
     pub is_dark_theme: bool,
-    pub is_authenticated: bool,
-    pub auth_username: String,
-    pub auth_password_input: String,
-    pub show_auth_modal: bool,
     pub show_about_dialog: bool,
 }
 
@@ -59,13 +56,9 @@ impl AppCraftGui {
             stigmergy_summary: None,
             compilation_result: None,
             last_emit_dir: None,
-            status_message: format!("AppCraft v{APP_VERSION} Studio [Ready on Port {CONTROL_PORT}]"),
+            status_message: format!("AppCraft v{APP_VERSION} ready"),
             locale: appcraft_core::i18n::AppLocale::default(),
             is_dark_theme: true,
-            is_authenticated: false,
-            auth_username: "craftmaster".to_string(),
-            auth_password_input: String::new(),
-            show_auth_modal: false,
             show_about_dialog: false,
         };
         app.refresh_stigmergy();
@@ -73,7 +66,9 @@ impl AppCraftGui {
     }
 
     pub fn refresh_stigmergy(&mut self) {
-        let res = self.runtime.block_on(dispatch(Command::StigmergySummary, &self.store));
+        let res = self
+            .runtime
+            .block_on(dispatch(Command::StigmergySummary, &self.store));
         self.stigmergy_summary = Some(res);
     }
 
@@ -82,7 +77,7 @@ impl AppCraftGui {
         let tmpl = self.selected_template.clone();
         let bp = self.selected_blueprint.clone();
         let seed = self.seed_sample_data;
-        let out_dir = format!("{}-generated", appcraft_templates::slugify(&name));
+        let out_dir = output_dir(&appcraft_templates::slugify(&name));
 
         let res = self.runtime.block_on(dispatch(
             Command::InitApp {
@@ -96,9 +91,14 @@ impl AppCraftGui {
         ));
 
         self.init_result = Some(res.clone());
-        self.last_emit_dir = Some(out_dir);
         self.refresh_stigmergy();
-        self.status_message = format!("Application '{name}' initialized with '{bp}' blueprint!");
+        if succeeded(&res) {
+            self.status_message = format!("'{name}' created from '{bp}' in {out_dir}");
+            self.last_emit_dir = Some(out_dir);
+        } else {
+            self.status_message = format!("'{name}' was not created: {}", error_of(&res));
+            self.last_emit_dir = None;
+        }
     }
 
     pub fn compile_application(&mut self) {
@@ -112,8 +112,14 @@ impl AppCraftGui {
             },
             &self.store,
         ));
-        let ok = res.get("success").and_then(|v| v.as_bool()).unwrap_or(false);
-        let secs = res.get("elapsed_secs").and_then(|v| v.as_u64()).unwrap_or(0);
+        let ok = res
+            .get("success")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let secs = res
+            .get("elapsed_secs")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
         self.compilation_result = Some(res);
         self.status_message = if ok {
             format!("Built '{name}' in {secs}s - run it from the emitted dir.")
@@ -121,6 +127,33 @@ impl AppCraftGui {
             format!("Build failed for '{name}' - see compilation result, no fake COMPILED.")
         };
     }
+}
+
+/// Generated apps go to the user's own folder, never into the program folder.
+fn output_dir(slug: &str) -> String {
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_default();
+    home.join("AppCraft").join(slug).display().to_string()
+}
+
+fn succeeded(result: &Value) -> bool {
+    result["success"].as_bool() == Some(true)
+}
+
+fn error_of(result: &Value) -> &str {
+    result["error"].as_str().unwrap_or("see the result below")
+}
+
+/// A green line only for what worked.
+fn outcome(ui: &mut egui::Ui, result: &Value, done: &str, failed: &str) {
+    let (color, text) = if succeeded(result) {
+        (Color32::from_rgb(16, 185, 129), done)
+    } else {
+        (Color32::from_rgb(239, 68, 68), failed)
+    };
+    ui.colored_label(color, text);
 }
 
 fn harsh_visuals() -> egui::Visuals {
@@ -166,72 +199,120 @@ impl eframe::App for AppCraftGui {
         egui::Panel::top("desktop_menu_bar").show(ui, |ui| {
             ui.horizontal(|ui| {
                 let loc = self.locale;
-                ui.menu_button(appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::File, loc), |ui| {
-                    if ui.button(appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::ScaffoldNewProject, loc)).clicked() {
-                        self.active_tab = ActiveTab::Studio;
-                        ui.close();
-                    }
-                    if ui.button(appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::CompileStandaloneExe, loc)).clicked() {
-                        self.active_tab = ActiveTab::Compiler;
-                        self.compile_application();
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui.button(appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::Exit, loc)).clicked() {
-                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
-                });
-
-                ui.menu_button(appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::Workspaces, loc), |ui| {
-                    if ui.button(appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::StudioConfig, loc)).clicked() {
-                        self.active_tab = ActiveTab::Studio;
-                        ui.close();
-                    }
-                    if ui.button(appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::DomainBlueprints, loc)).clicked() {
-                        self.active_tab = ActiveTab::Blueprints;
-                        ui.close();
-                    }
-                    if ui.button(appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::StigmergicLedger, loc)).clicked() {
-                        self.active_tab = ActiveTab::StigmergyLedger;
-                        self.refresh_stigmergy();
-                        ui.close();
-                    }
-                    if ui.button(appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::BinaryCompiler, loc)).clicked() {
-                        self.active_tab = ActiveTab::Compiler;
-                        ui.close();
-                    }
-                });
-
-                ui.menu_button(appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::View, loc), |ui| {
-                    let theme_label = if self.is_dark_theme { "☀ Switch to Light Theme" } else { "🌙 Switch to Dark Theme" };
-                    if ui.button(theme_label).clicked() {
-                        self.is_dark_theme = !self.is_dark_theme;
-                        ui.close();
-                    }
-                });
-
-                ui.menu_button(appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::Security, loc), |ui| {
-                    if self.is_authenticated {
-                        ui.label(format!("{}: {}", appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::SignedIn, loc), self.auth_username));
-                        if ui.button(appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::SignedOut, loc)).clicked() {
-                            self.is_authenticated = false;
-                            self.status_message = "Signed out".to_string();
+                ui.menu_button(
+                    appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::File, loc),
+                    |ui| {
+                        if ui
+                            .button(appcraft_core::i18n::t(
+                                appcraft_core::i18n::I18nKey::ScaffoldNewProject,
+                                loc,
+                            ))
+                            .clicked()
+                        {
+                            self.active_tab = ActiveTab::Studio;
                             ui.close();
                         }
-                    } else {
-                        if ui.button("Basic Auth Login...").clicked() {
-                            self.show_auth_modal = true;
+                        if ui
+                            .button(appcraft_core::i18n::t(
+                                appcraft_core::i18n::I18nKey::CompileStandaloneExe,
+                                loc,
+                            ))
+                            .clicked()
+                        {
+                            self.active_tab = ActiveTab::Compiler;
+                            self.compile_application();
                             ui.close();
                         }
-                    }
-                });
+                        ui.separator();
+                        if ui
+                            .button(appcraft_core::i18n::t(
+                                appcraft_core::i18n::I18nKey::Exit,
+                                loc,
+                            ))
+                            .clicked()
+                        {
+                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                    },
+                );
 
-                ui.menu_button(appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::Help, loc), |ui| {
-                    if ui.button(appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::AboutAppCraft, loc)).clicked() {
-                        self.show_about_dialog = true;
-                        ui.close();
-                    }
-                });
+                ui.menu_button(
+                    appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::Workspaces, loc),
+                    |ui| {
+                        if ui
+                            .button(appcraft_core::i18n::t(
+                                appcraft_core::i18n::I18nKey::StudioConfig,
+                                loc,
+                            ))
+                            .clicked()
+                        {
+                            self.active_tab = ActiveTab::Studio;
+                            ui.close();
+                        }
+                        if ui
+                            .button(appcraft_core::i18n::t(
+                                appcraft_core::i18n::I18nKey::DomainBlueprints,
+                                loc,
+                            ))
+                            .clicked()
+                        {
+                            self.active_tab = ActiveTab::Blueprints;
+                            ui.close();
+                        }
+                        if ui
+                            .button(appcraft_core::i18n::t(
+                                appcraft_core::i18n::I18nKey::StigmergicLedger,
+                                loc,
+                            ))
+                            .clicked()
+                        {
+                            self.active_tab = ActiveTab::StigmergyLedger;
+                            self.refresh_stigmergy();
+                            ui.close();
+                        }
+                        if ui
+                            .button(appcraft_core::i18n::t(
+                                appcraft_core::i18n::I18nKey::BinaryCompiler,
+                                loc,
+                            ))
+                            .clicked()
+                        {
+                            self.active_tab = ActiveTab::Compiler;
+                            ui.close();
+                        }
+                    },
+                );
+
+                ui.menu_button(
+                    appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::View, loc),
+                    |ui| {
+                        let theme_label = if self.is_dark_theme {
+                            "☀ Switch to Light Theme"
+                        } else {
+                            "🌙 Switch to Dark Theme"
+                        };
+                        if ui.button(theme_label).clicked() {
+                            self.is_dark_theme = !self.is_dark_theme;
+                            ui.close();
+                        }
+                    },
+                );
+
+                ui.menu_button(
+                    appcraft_core::i18n::t(appcraft_core::i18n::I18nKey::Help, loc),
+                    |ui| {
+                        if ui
+                            .button(appcraft_core::i18n::t(
+                                appcraft_core::i18n::I18nKey::AboutAppCraft,
+                                loc,
+                            ))
+                            .clicked()
+                        {
+                            self.show_about_dialog = true;
+                            ui.close();
+                        }
+                    },
+                );
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let cur_loc = self.locale;
@@ -240,20 +321,19 @@ impl eframe::App for AppCraftGui {
                         .selected_text(loc_label)
                         .show_ui(ui, |ui| {
                             for loc_item in appcraft_core::i18n::AppLocale::all() {
-                                let text = format!("{} {}", loc_item.flag(), loc_item.display_name());
+                                let text =
+                                    format!("{} {}", loc_item.flag(), loc_item.display_name());
                                 let _ = ui.selectable_value(&mut self.locale, *loc_item, text);
                             }
                         });
 
-                    let (icon, label) = if self.is_dark_theme { ("☀", "Light") } else { ("🌙", "Dark") };
+                    let (icon, label) = if self.is_dark_theme {
+                        ("☀", "Light")
+                    } else {
+                        ("🌙", "Dark")
+                    };
                     if ui.small_button(format!("{icon} {label}")).clicked() {
                         self.is_dark_theme = !self.is_dark_theme;
-                    }
-
-                    if self.is_authenticated {
-                        ui.colored_label(emerald, format!("👤 {}", self.auth_username));
-                    } else if ui.small_button("🔑 Login").clicked() {
-                        self.show_auth_modal = true;
                     }
                 });
             });
@@ -262,10 +342,13 @@ impl eframe::App for AppCraftGui {
         // 1. Top Control Bar
         egui::Panel::top("top_header").show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.strong(egui::RichText::new("⚡ APPCRAFT STUDIO").color(emerald).size(16.0));
+                ui.strong(
+                    egui::RichText::new("⚡ APPCRAFT STUDIO")
+                        .color(emerald)
+                        .size(16.0),
+                );
                 ui.separator();
                 ui.label(format!("v{APP_VERSION}"));
-                ui.colored_label(Color32::from_rgb(148, 163, 184), format!("| Port {CONTROL_PORT}"));
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button("🚀 Compile Standalone .exe").clicked() {
@@ -285,30 +368,48 @@ impl eframe::App for AppCraftGui {
         });
 
         // 3. Navigation Rail
-        egui::Panel::left("nav_panel").min_size(200.0).show(ui, |ui| {
-            ui.add_space(8.0);
-            ui.strong("WORKSPACES");
-            ui.add_space(4.0);
+        egui::Panel::left("nav_panel")
+            .min_size(200.0)
+            .show(ui, |ui| {
+                ui.add_space(8.0);
+                ui.strong("WORKSPACES");
+                ui.add_space(4.0);
 
-            let nav_btn = |ui: &mut egui::Ui, active: bool, text: &str| -> bool {
-                let rich = egui::RichText::new(text).color(if active { emerald } else { ui.visuals().text_color() });
-                ui.selectable_label(active, rich).clicked()
-            };
+                let nav_btn = |ui: &mut egui::Ui, active: bool, text: &str| -> bool {
+                    let rich = egui::RichText::new(text).color(if active {
+                        emerald
+                    } else {
+                        ui.visuals().text_color()
+                    });
+                    ui.selectable_label(active, rich).clicked()
+                };
 
-            if nav_btn(ui, self.active_tab == ActiveTab::Studio, "🛠️ Studio Config") {
-                self.active_tab = ActiveTab::Studio;
-            }
-            if nav_btn(ui, self.active_tab == ActiveTab::Blueprints, "🏛️ 10 Domain Blueprints") {
-                self.active_tab = ActiveTab::Blueprints;
-            }
-            if nav_btn(ui, self.active_tab == ActiveTab::StigmergyLedger, "🐝 Stigmergic Ledger") {
-                self.active_tab = ActiveTab::StigmergyLedger;
-                self.refresh_stigmergy();
-            }
-            if nav_btn(ui, self.active_tab == ActiveTab::Compiler, "📦 Single-Binary Compiler") {
-                self.active_tab = ActiveTab::Compiler;
-            }
-        });
+                if nav_btn(ui, self.active_tab == ActiveTab::Studio, "🛠️ Studio Config") {
+                    self.active_tab = ActiveTab::Studio;
+                }
+                if nav_btn(
+                    ui,
+                    self.active_tab == ActiveTab::Blueprints,
+                    "🏛️ 10 Domain Blueprints",
+                ) {
+                    self.active_tab = ActiveTab::Blueprints;
+                }
+                if nav_btn(
+                    ui,
+                    self.active_tab == ActiveTab::StigmergyLedger,
+                    "🐝 Stigmergic Ledger",
+                ) {
+                    self.active_tab = ActiveTab::StigmergyLedger;
+                    self.refresh_stigmergy();
+                }
+                if nav_btn(
+                    ui,
+                    self.active_tab == ActiveTab::Compiler,
+                    "📦 Single-Binary Compiler",
+                ) {
+                    self.active_tab = ActiveTab::Compiler;
+                }
+            });
 
         // 4. Central Panel
         egui::CentralPanel::default().show(ui, |ui| match self.active_tab {
@@ -326,8 +427,8 @@ impl eframe::App for AppCraftGui {
                 ui.strong("Select Architecture Stack:");
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut self.selected_template, "desktop_egui".to_string(), "🦀 Native Rust Desktop (egui)");
-                    ui.selectable_value(&mut self.selected_template, "fastapi_react".to_string(), "🐍 FastAPI + React / Tailwind");
-                    ui.selectable_value(&mut self.selected_template, "axum_webview".to_string(), "📦 Single-Binary Axum Webview");
+                    ui.add_enabled(false, egui::Button::new("🐍 FastAPI + React / Tailwind (planned)"));
+                    ui.add_enabled(false, egui::Button::new("📦 Single-Binary Axum Webview (planned)"));
                 });
 
                 ui.add_space(8.0);
@@ -362,7 +463,7 @@ impl eframe::App for AppCraftGui {
                 if let Some(ref res) = self.init_result {
                     ui.add_space(12.0);
                     ui.group(|ui| {
-                        ui.colored_label(emerald, "✔ APP WORKSPACE INITIALIZED");
+                        outcome(ui, res, "App created", "The app was not created");
                         ui.monospace(serde_json::to_string_pretty(res).unwrap_or_default());
                     });
                 }
@@ -408,7 +509,7 @@ impl eframe::App for AppCraftGui {
 
                 if let Some(ref res) = self.compilation_result {
                     ui.group(|ui| {
-                        ui.colored_label(emerald, "✔ BUILD SUCCEEDED: ZERO RUNTIME CLOUD TAX");
+                        outcome(ui, res, "Build succeeded", "The build failed");
                         ui.monospace(serde_json::to_string_pretty(res).unwrap_or_default());
                     });
                 } else {
@@ -416,38 +517,6 @@ impl eframe::App for AppCraftGui {
                 }
             }
         });
-
-        // Modal: Basic Auth Login
-        if self.show_auth_modal {
-            egui::Window::new("🔐 Sovereign Basic Auth")
-                .collapsible(false)
-                .resizable(false)
-                .show(ui.ctx(), |ui| {
-                    ui.label("Authenticate to access Sovereign Deployment Engine:");
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        ui.label("User:");
-                        ui.text_edit_singleline(&mut self.auth_username);
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Pass:");
-                        ui.add(egui::TextEdit::singleline(&mut self.auth_password_input).password(true));
-                    });
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("Confirm").clicked() {
-                            if !self.auth_username.is_empty() {
-                                self.is_authenticated = true;
-                                self.show_auth_modal = false;
-                                self.status_message = format!("Signed in as {}", self.auth_username);
-                            }
-                        }
-                        if ui.button("Cancel").clicked() {
-                            self.show_auth_modal = false;
-                        }
-                    });
-                });
-        }
 
         // Modal: About Dialog
         if self.show_about_dialog {
@@ -458,9 +527,10 @@ impl eframe::App for AppCraftGui {
                     ui.heading("AppCraft Native Studio");
                     ui.label("Sovereign zero-runtime-tax native app factory.");
                     ui.label(format!("Version: v{APP_VERSION}"));
-                    ui.label(format!("Control Port: {CONTROL_PORT}"));
                     ui.separator();
-                    ui.label("Subsumes cloud app-builders into local single-file compiled binaries.");
+                    ui.label(
+                        "Subsumes cloud app-builders into local single-file compiled binaries.",
+                    );
                     ui.add_space(8.0);
                     if ui.button("Close").clicked() {
                         self.show_about_dialog = false;
@@ -502,4 +572,27 @@ fn main() -> eframe::Result<()> {
         native_options,
         Box::new(|_cc| Ok(Box::new(AppCraftGui::new(store, rt)))),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_failed_step_is_not_reported_as_success() {
+        assert!(succeeded(&json!({ "success": true })));
+        assert!(!succeeded(
+            &json!({ "success": false, "error": "no cargo" })
+        ));
+        assert!(!succeeded(&json!({})));
+        assert_eq!(error_of(&json!({ "error": "no cargo" })), "no cargo");
+    }
+
+    #[test]
+    fn generated_apps_go_to_the_users_folder() {
+        let dir = std::path::PathBuf::from(output_dir("my-app"));
+        assert!(dir.is_absolute());
+        assert!(dir.ends_with("AppCraft/my-app"));
+    }
 }

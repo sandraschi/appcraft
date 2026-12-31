@@ -29,7 +29,7 @@ impl TaskStatus {
         }
     }
 
-    pub fn from_str(s: &str) -> Self {
+    pub fn parse(s: &str) -> Self {
         match s {
             "CLAIMED" => Self::Claimed,
             "COMPLETED" => Self::Completed,
@@ -55,8 +55,9 @@ pub struct StigmergyEngine;
 
 impl StigmergyEngine {
     pub fn init_ledger(store: &databasecraft_store::DatabaseStore) -> Result<(), AppCraftError> {
-        store.execute(
-            "CREATE TABLE IF NOT EXISTS _stigmergy_ledger (
+        store
+            .execute(
+                "CREATE TABLE IF NOT EXISTS _stigmergy_ledger (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 task_type TEXT NOT NULL,
                 target_entity TEXT NOT NULL,
@@ -68,8 +69,8 @@ impl StigmergyEngine {
             );
             CREATE INDEX IF NOT EXISTS idx_stigmergy_status ON _stigmergy_ledger(status);
             CREATE INDEX IF NOT EXISTS idx_stigmergy_type ON _stigmergy_ledger(task_type);",
-        )
-        .map_err(|e| AppCraftError::Storage(e.to_string()))?;
+            )
+            .map_err(|e| AppCraftError::Storage(e.to_string()))?;
         Ok(())
     }
 
@@ -85,10 +86,19 @@ impl StigmergyEngine {
             target_entity.replace('\'', "''"),
             payload.replace('\'', "''")
         );
-        store.execute(&sql).map_err(|e| AppCraftError::Storage(e.to_string()))?;
+        store
+            .execute(&sql)
+            .map_err(|e| AppCraftError::Storage(e.to_string()))?;
 
-        let res = store.query("SELECT last_insert_rowid() AS id;").map_err(|e| AppCraftError::Storage(e.to_string()))?;
-        let id = res.rows.first().and_then(|r| r.first()).and_then(|v| v.as_i64()).unwrap_or(0);
+        let res = store
+            .query("SELECT last_insert_rowid() AS id;")
+            .map_err(|e| AppCraftError::Storage(e.to_string()))?;
+        let id = res
+            .rows
+            .first()
+            .and_then(|r| r.first())
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0);
         Ok(id)
     }
 
@@ -102,20 +112,40 @@ impl StigmergyEngine {
              FROM _stigmergy_ledger WHERE status = 'PENDING' AND task_type = '{}' ORDER BY id ASC LIMIT 1;",
             task_type.replace('\'', "''")
         );
-        let res = store.query(&sql).map_err(|e| AppCraftError::Storage(e.to_string()))?;
+        let res = store
+            .query(&sql)
+            .map_err(|e| AppCraftError::Storage(e.to_string()))?;
         if let Some(row) = res.rows.first() {
-            let id = row.get(0).and_then(|v| v.as_i64()).unwrap_or(0);
-            let t_type = row.get(1).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let target = row.get(2).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let payload = row.get(3).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let created = row.get(6).and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let id = row.first().and_then(|v| v.as_i64()).unwrap_or(0);
+            let t_type = row
+                .get(1)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let target = row
+                .get(2)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let payload = row
+                .get(3)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let created = row
+                .get(6)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
 
             let update_sql = format!(
                 "UPDATE _stigmergy_ledger SET status = 'CLAIMED', agent_claimer = '{}' WHERE id = {};",
                 agent_id.replace('\'', "''"),
                 id
             );
-            store.execute(&update_sql).map_err(|e| AppCraftError::Storage(e.to_string()))?;
+            store
+                .execute(&update_sql)
+                .map_err(|e| AppCraftError::Storage(e.to_string()))?;
 
             Ok(Some(StigmergicTask {
                 id,
@@ -141,12 +171,17 @@ impl StigmergyEngine {
         let sql = format!(
             "UPDATE _stigmergy_ledger SET status = '{status}', completed_at = CURRENT_TIMESTAMP WHERE id = {task_id};"
         );
-        store.execute(&sql).map_err(|e| AppCraftError::Storage(e.to_string()))?;
+        store
+            .execute(&sql)
+            .map_err(|e| AppCraftError::Storage(e.to_string()))?;
         Ok(())
     }
 
-    pub fn ledger_summary(store: &databasecraft_store::DatabaseStore) -> Result<serde_json::Value, AppCraftError> {
-        let res = store.query("SELECT status, count(*) FROM _stigmergy_ledger GROUP BY status;")
+    pub fn ledger_summary(
+        store: &databasecraft_store::DatabaseStore,
+    ) -> Result<serde_json::Value, AppCraftError> {
+        let res = store
+            .query("SELECT status, count(*) FROM _stigmergy_ledger GROUP BY status;")
             .map_err(|e| AppCraftError::Storage(e.to_string()))?;
 
         let mut pending = 0;
@@ -155,7 +190,7 @@ impl StigmergyEngine {
         let mut failed = 0;
 
         for row in res.rows {
-            let status = row.get(0).and_then(|v| v.as_str()).unwrap_or("");
+            let status = row.first().and_then(|v| v.as_str()).unwrap_or("");
             let count = row.get(1).and_then(|v| v.as_i64()).unwrap_or(0);
             match status {
                 "PENDING" => pending = count,
