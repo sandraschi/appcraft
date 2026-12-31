@@ -22,22 +22,23 @@ Installs the Windows app and the CLI (Start Menu shortcut, CLI on the user PATH)
 - **Zero-Runtime-Tax**: Standalone single-binary `.exe` packaging with embedded SQLite B-Tree transactional storage.
 - **Universal 3-Tier ArtCraft Standard**:
   - `crates/appcraft-core`: Universal Command Bus (`Command::dispatch`).
-  - `crates/appcraft-templates`: Architecture starter stacks (Desktop egui, FastAPI React, Axum Webview).
+  - `crates/appcraft-templates`: Starter stacks: Desktop egui works; FastAPI React and Axum Webview are planned.
   - `crates/appcraft-mcp`: Hand-rolled line-delimited MCP stdio server + CLI (`appcraft-cli`).
   - `crates/appcraft-app`: Native immediate-mode Studio IDE (`appcraft`).
-- **Standard Control Port**: `14115`.
 
-## Status - does today / next week / non-goals
+## Status
 
-**Does today:** 4-crate workspace (templates as a crate), dispatch wired
-to DatabaseCraft blueprints; surgery blueprint → 6 tables + 12 ledger
-tasks, proven by test (3 fns); stigmergy ledger; 3 surfaces. Templates are
-manifests without bodies; CompileArtifact is a receipt stub (see hub
-assessment - honest, not finished).
+| Feature | Status |
+|---|---|
+| Create a desktop app from a database blueprint: source code, SQLite file, small web portal | Implemented |
+| Ten blueprints, with sample records if you want them | Implemented |
+| Build the created app into an `.exe` (needs Rust's `cargo` on the PC) | Implemented |
+| Command line and MCP server | Implemented |
+| Editing records in the created app (it only shows them) | Planned |
+| Templates FastAPI + React and Axum Webview | Planned |
 
-**Next week:** template bodies v1 (`desktop_egui` CRUD skeleton + golden
-tree test); honest compile (real `cargo build` or rename); generate
-`bohr-ordination` + smoke + recipe.
+The window saves created apps in the folder `AppCraft` in your user folder.
+The portal of a created app is a demo without sign-in: do not put real personal data in it.
 
 **Non-goals:** factory generates files, doesn't host a platform; no second
 template before the first compiles.
